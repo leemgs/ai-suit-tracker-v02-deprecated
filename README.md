@@ -6,6 +6,10 @@
 
 AI 모델 학습을 위한 데이터 무단 사용 및 관련 저작권 소송을 추적하고 분석하는 자동화 도구입니다. 최근 3일 내의 소송 정보를 **CourtListener(RECAP Archive)**와 **뉴스(RSS)**에서 수집하여 GitHub Issue와 Slack으로 통합 리포트를 제공합니다.
 
+> ⚠️ **Deprecated**: 이 저장소는 더 이상 유지보수되지 않습니다(저장소 이름 `-deprecated`).
+> GitHub Actions 워크플로도 `.github/workflows/lawsuit-monitor.yml.disabled.20260331`로 이름이 바뀌어 비활성화되어 있습니다.
+> 아래 내용은 참고용으로 남겨 둔 마지막 소스 기준 설명입니다.
+
 ## ✨ 핵심 기능
 
 ### 1. 🔍 다각도 소송 추적
@@ -19,57 +23,89 @@ AI 모델 학습을 위한 데이터 무단 사용 및 관련 저작권 소송�
 - **통계 및 가이드**: **Nature of Suit (NOS)** 통계와 함께 각 코드별 의미 안내표를 제공하여 전반적인 법적 트렌드 분석을 돕습니다.
 
 ### 3. 🤖 스마트 리포팅 & 중복 제거
-- **일자별 통합 이슈**: 매일 하나의 GitHub Issue를 생성하고, 매시간 실행 결과를 댓글로 누적합니다.
+- **일자별 통합 이슈**: 매일(KST) 하나의 GitHub Issue를 생성하고, 실행 결과를 댓글로 누적합니다.
 - **지능형 정렬**: 리포트 내의 뉴스 및 케이스 목록을 **위험도 예측 점수 내림차순**으로 자동 정렬하여 중요한 이슈를 가장 상단에 배치합니다.
 - **중복 제거 시스템 (Dedup Summary)**: 당일 첫 실행 결과를 기준으로 새로운 정보(New)와 중복 정보(Dup)를 구분하여 리포트 가독성을 높입니다.
 - **Slack 알람**: 중복 제거 요약, 수집 현황, 최신 RECAP 문서 링크를 포함한 요약을 실시간으로 발송합니다.
 - **자동 관리**: 이전 날짜의 열린 이슈를 자동으로 Close 처리하고 링크를 연결합니다.
 - **통합 정리 리포트**: 이슈 종료(Close) 직전, 당일에 수집된 모든 리포트 내용을 취합하여 **"당일 소송건들 통합 정리 자료"**를 댓글로 최종 발행합니다.
 
+## 📁 디렉터리 구조
+
+```text
+ai-suit-tracker-v02-deprecated
+├── .github/workflows/lawsuit-monitor.yml.disabled.20260331  # 비활성화된 워크플로
+├── .env.example          # 선택 설정 예시
+├── requirements.txt
+├── create_pr.py          # GitHub PR 생성용 일회성 보조 스크립트
+├── data/known_cases.yml  # 알려진 소송 매칭 정보
+├── doc/SOURCE_TREE.md    # 소스 트리 상세 설명
+├── callgraph/            # 정적 분석 호출 그래프(dot/png)
+├── src/
+│   ├── run.py            # 엔트리포인트 (python -m src.run)
+│   ├── queries.py        # CourtListener / Google News 검색 쿼리
+│   ├── courtlistener.py  # CourtListener API v4 (RECAP 문서·도켓)
+│   ├── complaint_parse.py, pdf_text.py  # 소장 PDF 텍스트 추출·섹션 분석
+│   ├── fetch.py, extract.py             # 뉴스 RSS 수집·소송 정보 추출
+│   ├── render.py         # Markdown 리포트·위험도 점수
+│   ├── dedup.py          # 중복 제거·당일 통합 정리 리포트
+│   ├── github_issue.py   # GitHub Issue/댓글 API
+│   ├── slack.py          # Slack Webhook 전송
+│   └── utils.py
+└── test/
+    ├── verify_debug_log.py   # debug_log / import 확인 스크립트
+    └── cl-api-token-test.sh  # CourtListener API 토큰 확인 스크립트 (curl, jq 필요)
+```
+
+## 📦 요구 사항
+- Python 3 (워크플로는 3.11 사용)
+- `requirements.txt`: `feedparser`, `requests`, `python-dateutil`, `PyYAML`, `beautifulsoup4`, `lxml`, `pypdf`
+
 ## 🛠️ 설정 가이드
 
-### 1. GitHub Secrets (필수)
-Repository → Settings → Secrets and variables → Actions → New repository secret
+### 1. 필수 환경 변수 (GitHub Secrets 또는 로컬 환경 변수)
 
 | Name | Description |
 |---|---|
 | `SLACK_WEBHOOK_URL` | Slack Incoming Webhook URL |
 | `GITHUB_OWNER` | Repository 소유자 (예: `leemgs`) |
-| `GITHUB_REPO` | Repository 이름 (예: `ai-suit-tracker-v02`) |
+| `GITHUB_REPO` | Repository 이름 |
 | `GITHUB_TOKEN` | GitHub API 토큰 (`secrets.GITHUB_TOKEN` 사용 가능) |
 
-### 2. GitHub Variables (필수/선택)
-Repository → Settings → Secrets and variables → Actions → Variables 탭
+하나라도 없으면 `src/run.py`가 `ValueError`로 종료합니다. 워크플로에서는 `GITHUB_OWNER`/`GITHUB_REPO`/`GITHUB_TOKEN`을 GitHub 컨텍스트에서 채웁니다.
+
+### 2. 선택 환경 변수
 
 | Name | Value (Default) | Description |
 |---|---|---|
-| `COURTLISTENER_TOKEN` | (선택 권장) | CourtListener API v4 인증 토큰 |
+| `COURTLISTENER_TOKEN` | (선택 권장) | CourtListener API v4 인증 토큰 (Secret) |
 | `LOOKBACK_DAYS` | `3` | 며칠 전까지의 정보를 수집할지 설정 |
 | `ISSUE_TITLE_BASE` | `AI 소송 모니터링` | 생성될 이슈의 기본 제목 |
 | `ISSUE_LABEL` | `ai-lawsuit-monitor` | 이슈에 부여할 라벨 이름 |
-| `SHOW_DOCKET_CANDIDATES`| `0` | 1 설정 시 매칭이 불확실한 도켓 후보군 표시 |
-| `COLLAPSE_LONG_CELLS` | `0` | 1 설정 시 도켓 업데이트 등 긴 셀을 접음 |
-| `COLLAPSE_ARTICLE_URLS` | `0` | 1 설정 시 기사 URL 목록을 섹션으로 접음 |
-| `DEBUG` | `0` | 1 설정 시 상세 실행 로그(디버그 메세지) 출력 |
+| `DEBUG` | (미설정) | `1` 설정 시 상세 실행 로그(디버그 메세지) 출력 |
+
+> `SHOW_DOCKET_CANDIDATES`, `COLLAPSE_LONG_CELLS`, `COLLAPSE_ARTICLE_URLS`는 워크플로와 `.env.example`에 남아 있지만 현재 `src/` 코드에서는 읽지 않습니다.
 
 ## 🚀 실행 및 로컬 환경
 
-### GitHub Actions
-- **매 시간 정각(UTC)** 자동 실행됩니다.
-- `Actions` -> `lawsuit-monitor` -> `Run workflow`를 통해 수동 실행도 가능합니다.
+### GitHub Actions (비활성화됨)
+- 워크플로 파일 이름이 `.yml.disabled.20260331`이어서 실행되지 않습니다.
+- 파일 이름을 `lawsuit-monitor.yml`로 되돌리면 cron `0 */2 * * *`(UTC 기준 2시간마다)과 `workflow_dispatch` 수동 실행이 다시 동작합니다.
 
 ### 로컬 실행
-1. 저장소 클론 및 패키지 설치: `pip install -r requirements.txt`
-2. `.env` 파일 생성 ( `.env.example` 참고 ):
-   ```env
-   GITHUB_OWNER=your_id
-   GITHUB_REPO=your_repo
-   GITHUB_TOKEN=your_pat
-   SLACK_WEBHOOK_URL=your_url
-   COURTLISTENER_TOKEN=your_cl_token
-   DEBUG=1
-   ```
-3. 실행: `python -m src.run`
+```bash
+pip install -r requirements.txt
+export GITHUB_OWNER=... GITHUB_REPO=... GITHUB_TOKEN=... SLACK_WEBHOOK_URL=...
+export COURTLISTENER_TOKEN=...   # 선택
+export DEBUG=1                   # 선택
+python -m src.run
+```
+> 코드는 `.env` 파일을 직접 읽지 않으므로 환경 변수로 export 해야 합니다. 실행하면 실제 GitHub 이슈/댓글과 Slack 메시지가 생성됩니다.
+
+### 확인 스크립트
+```bash
+python test/verify_debug_log.py
+```
 
 ## 📊 위험도 평가 기준 (Evaluation Matrix)
 
