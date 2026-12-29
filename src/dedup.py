@@ -21,9 +21,35 @@ def extract_section(md_text: str, section_title: str) -> str:
         end = len(lines)
     return "\n".join(lines[start:end])
 
+def _table_bounds(lines: List[str]) -> Tuple[int, int]:
+    """Locate only the first contiguous Markdown table."""
+    for start, line in enumerate(lines):
+        if line.strip().startswith("|"):
+            end = start + 1
+            while end < len(lines) and lines[end].strip().startswith("|"):
+                end += 1
+            return start, end
+    return 0, 0
+
+
+def _replace_section_table(md: str, section_title: str, replacement: str) -> str:
+    """Replace only the table, preserving following details and other tables."""
+    lines = md.split("\n")
+    for i, line in enumerate(lines):
+        if line.strip().startswith(section_title):
+            section = extract_section(md, section_title).split("\n")
+            start, end = _table_bounds(section)
+            if start != end:
+                lines[i + 1 + start:i + 1 + end] = replacement.rstrip("\n").split("\n")
+            break
+    return "\n".join(lines)
+
+
 def parse_table(section_md: str) -> Tuple[List[str], List[List[str]], Tuple[str, str]]:
     """Markdown 테이블을 헤더, 행 데이터, 메타데이터(헤더/구분선 라인)로 파싱합니다."""
-    lines = [l for l in section_md.split("\n") if l.strip().startswith("|")]
+    section_lines = section_md.split("\n")
+    start, end = _table_bounds(section_lines)
+    lines = section_lines[start:end]
     if len(lines) < 3:
         return [], [], ("", "")
 
@@ -120,7 +146,7 @@ def apply_deduplication(md: str, comments: List[dict]) -> str:
                     r[no_idx] = str(row_idx)
                 new_lines.append("| " + " | ".join(r) + " |")
             new_news_section = "\n".join(new_lines)
-        current_md = current_md.replace(news_section, new_news_section)
+        current_md = _replace_section_table(current_md, "## 📰 AI Suit News", new_news_section)
 
     # 3) 현재 Markdown 처리 (Cases)
     recap_section = extract_section(current_md, "## ⚖️ Cases")
@@ -142,7 +168,8 @@ def apply_deduplication(md: str, comments: List[dict]) -> str:
         for r in c_rows:
             docket = r[docket_idx]
             if docket in base_docket_set:
-                debug_log(f"Skipping duplicate Case: {r[case_idx]} ({docket})")
+                case_name = r[case_idx] if case_idx is not None else docket
+                debug_log(f"Skipping duplicate Case: {case_name} ({docket})")
             else:
                 non_skip_rows.append(r)
                 new_docket_count += 1
@@ -157,7 +184,7 @@ def apply_deduplication(md: str, comments: List[dict]) -> str:
                     r[no_idx] = str(row_idx)
                 new_lines.append("| " + " | ".join(r) + " |")
             new_recap_section = "\n".join(new_lines)
-        current_md = current_md.replace(recap_section, new_recap_section)
+        current_md = _replace_section_table(current_md, "## ⚖️ Cases", new_recap_section)
 
     # 4) 중복 제거 요약 생성
     base_news = len(base_article_set)

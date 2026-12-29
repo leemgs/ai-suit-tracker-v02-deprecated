@@ -107,6 +107,14 @@ python -m src.run
 python test/verify_debug_log.py
 ```
 
+중복 제거 회귀 테스트(네트워크 호출 없음):
+
+```bash
+python -m unittest discover -s test -p test_dedup.py -v
+```
+
+주요 뉴스·사건 표만 대상으로 중복 제거하며, 뒤에 이어지는 상세 문서 표는 보존합니다.
+
 ## 📊 위험도 평가 기준 (Evaluation Matrix)
 
 | 항목 | 조건 (주요 키워드) | 점수 |
